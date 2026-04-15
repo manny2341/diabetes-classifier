@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diabetes Classifier</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="header">
+    <div class="header-inner">
+        <div class="logo">🩺 Diabetes Classifier</div>
+        <div class="subtitle">Multi-Model Classification · Feature Scaling · Hyperparameter Tuning</div>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- Dataset stats -->
+    <div class="stats-row">
+        <div class="stat-card"><div class="stat-label">Dataset Size</div><div class="stat-val">{{ results.dataset_size }} patients</div></div>
+        <div class="stat-card"><div class="stat-label">Positive Rate</div><div class="stat-val">{{ results.positive_rate }}%</div></div>
+        <div class="stat-card"><div class="stat-label">Features</div><div class="stat-val">8 clinical</div></div>
+        <div class="stat-card"><div class="stat-label">Best Model</div><div class="stat-val">RF (Tuned)</div></div>
+    </div>
+
+    <!-- Scaling comparison -->
+    <div class="card">
+        <h2>Effect of Feature Scaling (Logistic Regression)</h2>
+        <div class="scale-row">
+            <div class="scale-item">
+                <div class="scale-label">Without Scaling</div>
+                <div class="scale-bar-wrap">
+                    <div class="scale-bar red" style="width: {{ results.scaling_comparison.without_scaling }}%"></div>
+                </div>
+                <div class="scale-val">{{ results.scaling_comparison.without_scaling }}%</div>
+            </div>
+            <div class="scale-item">
+                <div class="scale-label">With Scaling</div>
+                <div class="scale-bar-wrap">
+                    <div class="scale-bar green" style="width: {{ results.scaling_comparison.with_scaling }}%"></div>
+                </div>
+                <div class="scale-val">{{ results.scaling_comparison.with_scaling }}%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Model comparison -->
+    <div class="card">
+        <h2>Model Comparison</h2>
+        <table>
+            <thead>
+                <tr><th>Model</th><th>Accuracy</th><th>ROC-AUC</th><th>CV Accuracy</th></tr>
+            </thead>
+            <tbody>
+                {% for r in results.model_results %}
+                <tr class="{{ 'best-row' if 'Tuned' in r.model }}">
+                    <td>{{ r.model }}{% if 'Tuned' in r.model %} ⭐{% endif %}</td>
+                    <td>{{ r.accuracy }}%</td>
+                    <td>{{ r.auc }}%</td>
+                    <td>{{ r.cv_accuracy }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Feature importance -->
+    <div class="card">
+        <h2>Feature Importance (Tuned Random Forest)</h2>
+        {% for feat, score in results.feature_importance %}
+        <div class="feat-row">
+            <div class="feat-name">{{ feat }}</div>
+            <div class="feat-bar-wrap">
+                <div class="feat-bar" style="width: {{ (score * 100 / results.feature_importance[0][1]) | round(1) }}%"></div>
+            </div>
+            <div class="feat-score">{{ "%.3f"|format(score) }}</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Prediction form -->
+    <div class="card">
+        <h2>Make a Prediction</h2>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Pregnancies</label>
+                <input type="number" id="Pregnancies" value="2" min="0" max="20">
+            </div>
+            <div class="form-group">
+                <label>Glucose (mg/dL)</label>
+                <input type="number" id="Glucose" value="120" min="0" max="300">
+            </div>
+            <div class="form-group">
+                <label>Blood Pressure (mmHg)</label>
+                <input type="number" id="BloodPressure" value="70" min="0" max="200">
+            </div>
+            <div class="form-group">
+                <label>Skin Thickness (mm)</label>
+                <input type="number" id="SkinThickness" value="20" min="0" max="100">
+            </div>
+            <div class="form-group">
+                <label>Insulin (μU/mL)</label>
+                <input type="number" id="Insulin" value="80" min="0" max="900">
+            </div>
+            <div class="form-group">
+                <label>BMI</label>
+                <input type="number" id="BMI" value="25" step="0.1" min="0" max="70">
+            </div>
+            <div class="form-group">
+                <label>Diabetes Pedigree</label>
+                <input type="number" id="DiabetesPedigreeFunction" value="0.5" step="0.01" min="0" max="3">
+            </div>
+            <div class="form-group">
+                <label>Age</label>
+                <input type="number" id="Age" value="30" min="1" max="120">
+            </div>
+        </div>
+        <button onclick="predict()">Run Prediction</button>
+        <div id="result-box" style="display:none;"></div>
+    </div>
+
+</div>
+
+<script>
+async function predict() {
+    const fields = ["Pregnancies","Glucose","BloodPressure","SkinThickness","Insulin","BMI","DiabetesPedigreeFunction","Age"];
+    const data = {};
+    fields.forEach(f => data[f] = document.getElementById(f).value);
+
+    const res = await fetch("/predict", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data) });
+    const r = await res.json();
+    if (r.error) { alert(r.error); return; }
+
+    const box = document.getElementById("result-box");
+    const cls = r.prediction === 1 ? "result-positive" : "result-negative";
+    box.className = "result-box " + cls;
+    box.innerHTML = `
+        <div class="result-label">${r.label}</div>
+        <div class="result-prob">Probability: <strong>${r.probability}%</strong></div>
+        <div class="result-risk">Risk Level: <strong>${r.risk}</strong></div>
+    `;
+    box.style.display = "block";
+}
+</script>
+</body>
+</html>
